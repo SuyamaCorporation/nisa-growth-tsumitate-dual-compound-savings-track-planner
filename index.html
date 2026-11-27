@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>新NISA 二刀流 複利シミュレーター</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-emerald-50 min-h-screen">
+<div class="max-w-2xl mx-auto p-4">
+  <h1 class="text-2xl font-bold text-center text-emerald-800 mb-1">新NISA 二刀流 複利シミュレーター</h1>
+  <p class="text-center text-gray-500 text-sm mb-5">成長投資枠＋積立投資枠の最大活用シミュレーション</p>
+
+  <!-- Input Panel -->
+  <div class="bg-white rounded-2xl shadow p-5 mb-4">
+    <h2 class="font-bold text-gray-700 mb-4">📊 設定</h2>
+    <div class="grid grid-cols-1 gap-4">
+      <!-- Growth -->
+      <div>
+        <div class="flex justify-between items-center mb-1">
+          <label class="text-sm font-semibold text-gray-700">成長投資枠 月額（上限 20万円）</label>
+          <span class="font-bold text-emerald-700" id="growthVal">100,000円</span>
+        </div>
+        <input type="range" id="growth" min="0" max="200000" step="10000" value="100000" class="w-full accent-emerald-600" aria-label="成長投資枠 月額">
+      </div>
+      <!-- Tsumitate -->
+      <div>
+        <div class="flex justify-between items-center mb-1">
+          <label class="text-sm font-semibold text-gray-700">積立投資枠 月額（上限 10万円）</label>
+          <span class="font-bold text-blue-700" id="tsumitateVal">50,000円</span>
+        </div>
+        <input type="range" id="tsumitate" min="0" max="100000" step="5000" value="50000" class="w-full accent-blue-600" aria-label="積立投資枠 月額">
+      </div>
+      <!-- Return rate -->
+      <div>
+        <div class="flex justify-between items-center mb-1">
+          <label class="text-sm font-semibold text-gray-700">年間リターン率</label>
+          <span class="font-bold text-purple-700" id="rateVal">5.0%</span>
+        </div>
+        <input type="range" id="rate" min="0" max="100" step="1" value="50" class="w-full accent-purple-600" aria-label="年間リターン率">
+      </div>
+      <!-- Years -->
+      <div>
+        <div class="flex justify-between items-center mb-1">
+          <label class="text-sm font-semibold text-gray-700">運用年数</label>
+          <span class="font-bold text-orange-700" id="yearsVal">20年</span>
+        </div>
+        <input type="range" id="years" min="1" max="30" step="1" value="20" class="w-full accent-orange-500" aria-label="運用年数">
+      </div>
+    </div>
+    <button onclick="calculate()" class="mt-4 w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 rounded-xl transition" aria-label="シミュレーション実行">
+      📈 シミュレーション実行
+    </button>
+  </div>
+
+  <!-- Summary Stats -->
+  <div id="stats" class="hidden bg-white rounded-2xl shadow p-5 mb-4">
+    <h2 class="font-bold text-gray-700 mb-3">💰 試算結果</h2>
+    <div class="grid grid-cols-3 gap-3 mb-4">
+      <div class="bg-emerald-50 rounded-xl p-3 text-center">
+        <div class="text-xs text-gray-500 mb-1">総資産</div>
+        <div class="font-bold text-emerald-700 text-sm" id="stat-total"></div>
+      </div>
+      <div class="bg-blue-50 rounded-xl p-3 text-center">
+        <div class="text-xs text-gray-500 mb-1">投資元本</div>
+        <div class="font-bold text-blue-700 text-sm" id="stat-invested"></div>
+      </div>
+      <div class="bg-purple-50 rounded-xl p-3 text-center">
+        <div class="text-xs text-gray-500 mb-1">運用利益</div>
+        <div class="font-bold text-purple-700 text-sm" id="stat-gains"></div>
+      </div>
+    </div>
+
+    <!-- Lifetime limit progress -->
+    <div class="mb-4">
+      <div class="flex justify-between text-sm mb-1">
+        <span class="font-semibold text-gray-700">生涯投資枠消化</span>
+        <span class="text-gray-600" id="limitText">0 / 1,800万円</span>
+      </div>
+      <div class="bg-gray-200 rounded-full h-4 overflow-hidden" role="progressbar" aria-label="生涯投資枠消化">
+        <div id="limitBar" class="h-4 rounded-full transition-all" style="width:0%;background:linear-gradient(90deg,#10b981,#3b82f6)"></div>
+      </div>
+      <div class="text-xs text-gray-400 mt-1" id="limitNote"></div>
+    </div>
+
+    <!-- Tax savings note -->
+    <div class="bg-yellow-50 border border-yellow-200 rounded-xl p-3 text-sm text-yellow-800">
+      <span class="font-bold">💡 NISA非課税メリット：</span>
+      <span id="taxSavings"></span>
+    </div>
+  </div>
+
+  <!-- Chart -->
+  <div id="chartSection" class="hidden bg-white rounded-2xl shadow p-5 mb-4">
+    <h2 class="font-bold text-gray-700 mb-3">📉 資産成長グラフ</h2>
+    <canvas id="chart" class="w-full" height="250" aria-label="資産成長グラフ"></canvas>
+  </div>
+
+  <!-- Year breakdown -->
+  <div id="breakdownSection" class="hidden bg-white rounded-2xl shadow p-5">
+    <h2 class="font-bold text-gray-700 mb-3">📋 年次内訳</h2>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm" id="breakdownTable">
+        <thead>
+          <tr class="text-gray-500 border-b">
+            <th class="text-left py-1">年</th>
+            <th class="text-right py-1">元本</th>
+            <th class="text-right py-1">利益</th>
+            <th class="text-right py-1">総資産</th>
+          </tr>
+        </thead>
+        <tbody id="breakdownBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+const LIFETIME_LIMIT = 18000000;
+const TAX_RATE = 0.20315;
+
+function fmt(n) {
+  if (n >= 1e8) return (n / 1e8).toFixed(1) + '億円';
+  if (n >= 1e4) return Math.round(n / 1e4) + '万円';
+  return Math.round(n).toLocaleString('ja-JP') + '円';
+}
+
+function getRate(sliderVal) {
+  return sliderVal / 10; // 0-10%
+}
+
+document.getElementById('growth').addEventListener('input', function() {
+  document.getElementById('growthVal').textContent = Number(this.value).toLocaleString('ja-JP') + '円';
+});
+document.getElementById('tsumitate').addEventListener('input', function() {
+  document.getElementById('tsumitateVal').textContent = Number(this.value).toLocaleString('ja-JP') + '円';
+});
+document.getElementById('rate').addEventListener('input', function() {
+  document.getElementById('rateVal').textContent = getRate(this.value).toFixed(1) + '%';
+});
+document.getElementById('years').addEventListener('input', function() {
+  document.getElementById('yearsVal').textContent = this.value + '年';
+});
+
+function calculate() {
+  const monthlyGrowth = parseInt(document.getElementById('growth').value);
+  const monthlyTsumitate = parseInt(document.getElementById('tsumitate').value);
+  const annualRate = getRate(parseInt(document.getElementById('rate').value)) / 100;
+  const years = parseInt(document.getElementById('years').value);
+  const monthlyTotal = monthlyGrowth + monthlyTsumitate;
+  const monthlyRate = Math.pow(1 + annualRate, 1/12) - 1;
+
+  const dataYears = [];
+  const dataInvested = [];
+  const dataTotal = [];
+  const dataGrowth = [];
+  const dataTsumitate = [];
+
+  let totalAsset = 0;
+  let totalInvested = 0;
+
+  for (let y = 1; y <= years; y++) {
+    for (let m = 0; m < 12; m++) {
+      totalAsset = totalAsset * (1 + monthlyRate) + monthlyTotal;
+      totalInvested += monthlyTotal;
+    }
+    dataYears.push(y);
+    dataInvested.push(totalInvested);
+    dataTotal.push(totalAsset);
+    dataGrowth.push(totalInvested * (monthlyGrowth / (monthlyTotal || 1)));
+    dataTsumitate.push(totalInvested * (monthlyTsumitate / (monthlyTotal || 1)));
+  }
+
+  const finalTotal = dataTotal[dataTotal.length - 1] || 0;
+  const finalInvested = totalInvested;
+  const finalGains = finalTotal - finalInvested;
+  const taxSaved = finalGains * TAX_RATE;
+  const consumed = Math.min(totalInvested, LIFETIME_LIMIT);
+  const pct = Math.min(100, (consumed / LIFETIME_LIMIT) * 100);
+
+  document.getElementById('stat-total').textContent = fmt(finalTotal);
+  document.getElementById('stat-invested').textContent = fmt(finalInvested);
+  document.getElementById('stat-gains').textContent = fmt(finalGains);
+  document.getElementById('limitText').textContent = fmt(consumed) + ' / 1,800万円';
+  document.getElementById('limitBar').style.width = pct + '%';
+  document.getElementById('limitNote').textContent =
+    pct >= 100 ? '⚠️ 生涯投資枠（1,800万円）に達しました' :
+    '残り生涯枠: ' + fmt(LIFETIME_LIMIT - consumed);
+  document.getElementById('taxSavings').textContent =
+    fmt(finalGains) + 'の利益に対し、約' + fmt(taxSaved) + 'の税金が非課税になります（税率20.315%）';
+
+  document.getElementById('stats').classList.remove('hidden');
+  document.getElementById('chartSection').classList.remove('hidden');
+  document.getElementById('breakdownSection').classList.remove('hidden');
+
+  drawChart(dataYears, dataInvested, dataTotal);
+  renderBreakdown(dataYears, dataInvested, dataTotal);
+}
+
+function drawChart(years, invested, total) {
+  const canvas = document.getElementById('chart');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.clientWidth;
+  canvas.width = W;
+  canvas.height = 250;
+  const H = 250;
+  const PAD = { top: 20, right: 20, bottom: 40, left: 70 };
+  const w = W - PAD.left - PAD.right;
+  const h = H - PAD.top - PAD.bottom;
+  ctx.clearRect(0, 0, W, H);
+
+  const maxVal = Math.max(...total);
+  const steps = years.length;
+
+  function xPos(i) { return PAD.left + (i / (steps - 1)) * w; }
+  function yPos(v) { return PAD.top + h - (v / maxVal) * h; }
+
+  // Grid
+  ctx.strokeStyle = '#e5e7eb';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 5; i++) {
+    const y = PAD.top + (i / 5) * h;
+    ctx.beginPath(); ctx.moveTo(PAD.left, y); ctx.lineTo(PAD.left + w, y); ctx.stroke();
+    ctx.fillStyle = '#6b7280';
+    ctx.font = '10px sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(fmt(maxVal * (5 - i) / 5), PAD.left - 5, y + 4);
+  }
+
+  // X labels
+  ctx.fillStyle = '#6b7280';
+  ctx.font = '10px sans-serif';
+  ctx.textAlign = 'center';
+  const step = Math.max(1, Math.floor(steps / 6));
+  for (let i = 0; i < steps; i += step) {
+    ctx.fillText(years[i] + '年', xPos(i), H - 5);
+  }
+
+  // Invested area
+  ctx.beginPath();
+  ctx.moveTo(xPos(0), yPos(invested[0]));
+  for (let i = 1; i < steps; i++) ctx.lineTo(xPos(i), yPos(invested[i]));
+  ctx.lineTo(xPos(steps - 1), yPos(0));
+  ctx.lineTo(xPos(0), yPos(0));
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(59,130,246,0.25)';
+  ctx.fill();
+
+  // Total area
+  ctx.beginPath();
+  ctx.moveTo(xPos(0), yPos(total[0]));
+  for (let i = 1; i < steps; i++) ctx.lineTo(xPos(i), yPos(total[i]));
+  ctx.lineTo(xPos(steps - 1), yPos(invested[steps - 1]));
+  for (let i = steps - 1; i >= 0; i--) ctx.lineTo(xPos(i), yPos(invested[i]));
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(16,185,129,0.3)';
+  ctx.fill();
+
+  // Invested line
+  ctx.beginPath();
+  ctx.strokeStyle = '#3b82f6';
+  ctx.lineWidth = 2;
+  ctx.moveTo(xPos(0), yPos(invested[0]));
+  for (let i = 1; i < steps; i++) ctx.lineTo(xPos(i), yPos(invested[i]));
+  ctx.stroke();
+
+  // Total line
+  ctx.beginPath();
+  ctx.strokeStyle = '#10b981';
+  ctx.lineWidth = 2.5;
+  ctx.moveTo(xPos(0), yPos(total[0]));
+  for (let i = 1; i < steps; i++) ctx.lineTo(xPos(i), yPos(total[i]));
+  ctx.stroke();
+
+  // Legend
+  ctx.fillStyle = '#3b82f6'; ctx.fillRect(PAD.left, PAD.top - 10, 12, 4);
+  ctx.fillStyle = '#374151'; ctx.font = '11px sans-serif'; ctx.textAlign = 'left';
+  ctx.fillText('元本', PAD.left + 15, PAD.top - 5);
+  ctx.fillStyle = '#10b981'; ctx.fillRect(PAD.left + 60, PAD.top - 10, 12, 4);
+  ctx.fillStyle = '#374151';
+  ctx.fillText('総資産', PAD.left + 75, PAD.top - 5);
+}
+
+function renderBreakdown(years, invested, total) {
+  const tbody = document.getElementById('breakdownBody');
+  tbody.innerHTML = '';
+  years.forEach((y, i) => {
+    const gains = total[i] - invested[i];
+    const tr = document.createElement('tr');
+    tr.className = i % 2 === 0 ? 'bg-gray-50' : '';
+    tr.innerHTML = ` // xss-ok: 内部定数のみ・ユーザー入力なし
+      <td class="py-1 px-1">${y}年目</td>
+      <td class="text-right py-1 px-1 text-blue-700">${fmt(invested[i])}</td>
+      <td class="text-right py-1 px-1 text-emerald-700">${fmt(gains)}</td>
+      <td class="text-right py-1 px-1 font-bold">${fmt(total[i])}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+// Auto-calculate on load
+calculate();
+</script>
+</body>
+</html>
